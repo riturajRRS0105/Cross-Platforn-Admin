@@ -1,0 +1,604 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Health Monitoring Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        .status-healthy {
+            background-color: #10B981;
+        }
+
+        .status-warning {
+            background-color: #F59E0B;
+        }
+
+        .status-critical {
+            background-color: #EF4444;
+        }
+
+        .status-offline {
+            background-color: #6B7280;
+        }
+
+        .machine-card {
+            transition: all 0.3s ease;
+            border-left: 4px solid transparent;
+        }
+
+            .machine-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            }
+
+            .machine-card.critical {
+                border-left-color: #EF4444;
+            }
+
+            .machine-card.warning {
+                border-left-color: #F59E0B;
+            }
+
+            .machine-card.healthy {
+                border-left-color: #10B981;
+            }
+
+        .filter-section {
+            transition: all 0.3s ease;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        .loading {
+            animation: pulse 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-6">
+                <div class="flex items-center">
+                    <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center mr-3">
+                        <i class="fas fa-shield-alt text-white text-xl"></i>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-900">System Health Monitor</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="hidden md:block">
+                        <div class="text-sm text-gray-600">Last updated: <span id="last-update-time">Just now</span></div>
+                    </div>
+                    <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center">
+                        <i class="fas fa-download mr-2"></i>
+                        Export CSV
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Stats Overview -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+                        <i class="fas fa-desktop text-xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-600">Total Machines</p>
+                        <h3 class="text-2xl font-bold text-gray-900" id="total-machines">24</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
+                        <i class="fas fa-check-circle text-xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-600">Healthy</p>
+                        <h3 class="text-2xl font-bold text-gray-900" id="healthy-machines">18</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4">
+                        <i class="fas fa-exclamation-triangle text-xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-600">Warnings</p>
+                        <h3 class="text-2xl font-bold text-gray-900" id="warning-machines">4</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
+                        <i class="fas fa-times-circle text-xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-600">Critical</p>
+                        <h3 class="text-2xl font-bold text-gray-900" id="critical-machines">2</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filters and Search -->
+        <div class="bg-white rounded-lg shadow mb-8">
+            <div class="p-6 border-b border-gray-200">
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
+                    <div class="flex-1">
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="fas fa-search text-gray-400"></i>
+                            </div>
+                            <input type="text" id="search-input" placeholder="Search machines..."
+                                   class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg w-full focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </div>
+                    <div class="flex space-x-4">
+                        <select id="os-filter" class="border border-gray-300 rounded-lg px-3 py-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">All OS</option>
+                            <option value="windows">Windows</option>
+                            <option value="macos">macOS</option>
+                            <option value="linux">Linux</option>
+                        </select>
+                        <select id="status-filter" class="border border-gray-300 rounded-lg px-3 py-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">All Status</option>
+                            <option value="healthy">Healthy</option>
+                            <option value="warning">Warning</option>
+                            <option value="critical">Critical</option>
+                            <option value="offline">Offline</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Machines List -->
+        <div class="bg-white rounded-lg shadow overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-lg font-medium text-gray-900">Managed Machines</h2>
+            </div>
+            <div id="machines-container" class="divide-y divide-gray-200">
+                <!-- Machines will be loaded here -->
+                <div class="p-6 text-center text-gray-500 loading">
+                    <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                    <p>Loading machines...</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Machine Detail Modal (Hidden by default) -->
+    <div id="machine-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+        <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-1/2 shadow-lg rounded-md bg-white">
+            <div class="mt-3">
+                <div class="flex justify-between items-center pb-3 border-b">
+                    <h3 class="text-xl font-medium text-gray-900" id="modal-title">Machine Details</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <div class="mt-4" id="modal-content">
+                    <!-- Content will be populated by JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Mock data - in a real application, this would come from an API
+        const mockMachines = [
+            {
+                id: "m1",
+                name: "Developer-MacBook-Pro",
+                os: "macOS",
+                osVersion: "13.4.1",
+                lastCheckIn: new Date(Date.now() - 15 * 60000).toISOString(),
+                status: "healthy",
+                diskEncrypted: true,
+                osUpToDate: true,
+                antivirusInstalled: true,
+                antivirusStatus: "active",
+                sleepTimeout: 5,
+                ipAddress: "192.168.1.101",
+                cpuUsage: 45,
+                memoryUsage: 62,
+                diskUsage: 78
+            },
+            {
+                id: "m2",
+                name: "Marketing-Windows-PC",
+                os: "windows",
+                osVersion: "10.0.19045",
+                lastCheckIn: new Date(Date.now() - 25 * 60000).toISOString(),
+                status: "warning",
+                diskEncrypted: false,
+                osUpToDate: false,
+                antivirusInstalled: true,
+                antivirusStatus: "active",
+                sleepTimeout: 30,
+                ipAddress: "192.168.1.102",
+                cpuUsage: 28,
+                memoryUsage: 45,
+                diskUsage: 65
+            },
+            {
+                id: "m3",
+                name: "Server-Ubuntu-22.04",
+                os: "linux",
+                osVersion: "22.04 LTS",
+                lastCheckIn: new Date(Date.now() - 5 * 60000).toISOString(),
+                status: "healthy",
+                diskEncrypted: true,
+                osUpToDate: true,
+                antivirusInstalled: true,
+                antivirusStatus: "active",
+                sleepTimeout: 0,
+                ipAddress: "192.168.1.201",
+                cpuUsage: 12,
+                memoryUsage: 34,
+                diskUsage: 42
+            },
+            {
+                id: "m4",
+                name: "Sales-Windows-Laptop",
+                os: "windows",
+                osVersion: "11.0.22621",
+                lastCheckIn: new Date(Date.now() - 120 * 60000).toISOString(),
+                status: "critical",
+                diskEncrypted: false,
+                osUpToDate: true,
+                antivirusInstalled: false,
+                antivirusStatus: "none",
+                sleepTimeout: 60,
+                ipAddress: "192.168.1.103",
+                cpuUsage: 67,
+                memoryUsage: 89,
+                diskUsage: 92
+            },
+            {
+                id: "m5",
+                name: "Design-Mac-Mini",
+                os: "macOS",
+                osVersion: "12.6.8",
+                lastCheckIn: new Date(Date.now() - 45 * 60000).toISOString(),
+                status: "warning",
+                diskEncrypted: true,
+                osUpToDate: false,
+                antivirusInstalled: true,
+                antivirusStatus: "outdated",
+                sleepTimeout: 15,
+                ipAddress: "192.168.1.104",
+                cpuUsage: 32,
+                memoryUsage: 56,
+                diskUsage: 71
+            }
+        ];
+
+        // Function to format date
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffMs = now - date;
+            const diffMins = Math.floor(diffMs / 60000);
+
+            if (diffMins < 1) return "Just now";
+            if (diffMins < 60) return `${diffMins} min ago`;
+
+            const diffHours = Math.floor(diffMins / 60);
+            if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+
+            const diffDays = Math.floor(diffHours / 24);
+            return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+        }
+
+        // Function to get status class
+        function getStatusClass(status) {
+            switch(status) {
+                case 'healthy': return 'status-healthy';
+                case 'warning': return 'status-warning';
+                case 'critical': return 'status-critical';
+                case 'offline': return 'status-offline';
+                default: return 'status-offline';
+            }
+        }
+
+        // Function to get status text
+        function getStatusText(status) {
+            switch(status) {
+                case 'healthy': return 'Healthy';
+                case 'warning': return 'Warning';
+                case 'critical': return 'Critical';
+                case 'offline': return 'Offline';
+                default: return 'Unknown';
+            }
+        }
+
+        // Function to render machines
+        function renderMachines(machines) {
+            const container = document.getElementById('machines-container');
+            if (machines.length === 0) {
+                container.innerHTML = `
+                    <div class="p-8 text-center">
+                        <i class="fas fa-search text-4xl text-gray-300 mb-4"></i>
+                        <h3 class="text-lg font-medium text-gray-900 mb-2">No machines found</h3>
+                        <p class="text-gray-500">Try adjusting your search or filter criteria</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = machines.map(machine => `
+                <div class="machine-card ${machine.status} p-6 hover:bg-gray-50 cursor-pointer" onclick="showMachineDetails('${machine.id}')">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center">
+                                ${machine.os === 'windows' ?
+                                    '<i class="fab fa-windows text-blue-600 text-xl"></i>' :
+                                    machine.os === 'macos' ?
+                                    '<i class="fab fa-apple text-gray-800 text-xl"></i>' :
+                                    '<i class="fab fa-linux text-orange-600 text-xl"></i>'
+                                }
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-medium text-gray-900">${machine.name}</h3>
+                                <p class="text-sm text-gray-500">${machine.os} ${machine.osVersion} • ${machine.ipAddress}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-6">
+                            <div class="text-right">
+                                <div class="flex items-center">
+                                    <span class="${getStatusClass(machine.status)}"></span>
+                                    <span class="text-sm font-medium">${getStatusText(machine.status)}</span>
+                                </div>
+                                <p class="text-xs text-gray-500">Last check-in: ${formatDate(machine.lastCheckIn)}</p>
+                            </div>
+                            <div class="text-gray-400">
+                                <i class="fas fa-chevron-right"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Issues summary -->
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        ${!machine.diskEncrypted ?
+                            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">Disk Not Encrypted</span>' : ''}
+                        ${!machine.osUpToDate ?
+                            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">OS Update Available</span>' : ''}
+                        ${!machine.antivirusInstalled || machine.antivirusStatus !== 'active' ?
+                            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">Antivirus Issue</span>' : ''}
+                        ${machine.sleepTimeout > 10 ?
+                            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">Sleep Timeout Too Long</span>' : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Function to show machine details
+        function showMachineDetails(machineId) {
+            const machine = mockMachines.find(m => m.id === machineId);
+            if (!machine) return;
+
+            const modal = document.getElementById('machine-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalContent = document.getElementById('modal-content');
+
+            modalTitle.textContent = machine.name;
+
+            modalContent.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <h4 class="text-lg font-medium text-gray-900 mb-4">System Information</h4>
+                        <div class="space-y-3">
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Operating System</span>
+                                <span class="font-medium">${machine.os} ${machine.osVersion}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">IP Address</span>
+                                <span class="font-medium">${machine.ipAddress}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Last Check-in</span>
+                                <span class="font-medium">${formatDate(machine.lastCheckIn)}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Status</span>
+                                <span class="font-medium flex items-center">
+                                    <span class="${getStatusClass(machine.status)}"></span>
+                                    ${getStatusText(machine.status)}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h4 class="text-lg font-medium text-gray-900 mb-4">Performance Metrics</h4>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-gray-600">CPU Usage</span>
+                                    <span class="font-medium">${machine.cpuUsage}%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2">
+                                    <div class="bg-blue-600 h-2 rounded-full" style="width: ${machine.cpuUsage}%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-gray-600">Memory Usage</span>
+                                    <span class="font-medium">${machine.memoryUsage}%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2">
+                                    <div class="bg-green-600 h-2 rounded-full" style="width: ${machine.memoryUsage}%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-gray-600">Disk Usage</span>
+                                    <span class="font-medium">${machine.diskUsage}%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2">
+                                    <div class="bg-purple-600 h-2 rounded-full" style="width: ${machine.diskUsage}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6">
+                    <h4 class="text-lg font-medium text-gray-900 mb-4">Security Compliance</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="flex items-center p-4 border rounded-lg ${machine.diskEncrypted ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}">
+                            <div class="flex-shrink-0">
+                                <i class="fas ${machine.diskEncrypted ? 'fa-check-circle text-green-600' : 'fa-times-circle text-red-600'} text-xl"></i>
+                            </div>
+                            <div class="ml-3">
+                                <h5 class="text-sm font-medium">Disk Encryption</h5>
+                                <p class="text-sm ${machine.diskEncrypted ? 'text-green-700' : 'text-red-700'}">
+                                    ${machine.diskEncrypted ? 'Encrypted' : 'Not Encrypted'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center p-4 border rounded-lg ${machine.osUpToDate ? 'border-green-200 bg-green-50' : 'border-yellow-200 bg-yellow-50'}">
+                            <div class="flex-shrink-0">
+                                <i class="fas ${machine.osUpToDate ? 'fa-check-circle text-green-600' : 'fa-exclamation-triangle text-yellow-600'} text-xl"></i>
+                            </div>
+                            <div class="ml-3">
+                                <h5 class="text-sm font-medium">OS Updates</h5>
+                                <p class="text-sm ${machine.osUpToDate ? 'text-green-700' : 'text-yellow-700'}">
+                                    ${machine.osUpToDate ? 'Up to date' : 'Update available'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center p-4 border rounded-lg ${machine.antivirusInstalled && machine.antivirusStatus === 'active' ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}">
+                            <div class="flex-shrink-0">
+                                <i class="fas ${machine.antivirusInstalled && machine.antivirusStatus === 'active' ? 'fa-check-circle text-green-600' : 'fa-times-circle text-red-600'} text-xl"></i>
+                            </div>
+                            <div class="ml-3">
+                                <h5 class="text-sm font-medium">Antivirus</h5>
+                                <p class="text-sm ${machine.antivirusInstalled && machine.antivirusStatus === 'active' ? 'text-green-700' : 'text-red-700'}">
+                                    ${machine.antivirusInstalled ? (machine.antivirusStatus === 'active' ? 'Active' : 'Issues detected') : 'Not installed'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center p-4 border rounded-lg ${machine.sleepTimeout <= 10 ? 'border-green-200 bg-green-50' : 'border-purple-200 bg-purple-50'}">
+                            <div class="flex-shrink-0">
+                                <i class="fas ${machine.sleepTimeout <= 10 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-purple-600'} text-xl"></i>
+                            </div>
+                            <div class="ml-3">
+                                <h5 class="text-sm font-medium">Sleep Timeout</h5>
+                                <p class="text-sm ${machine.sleepTimeout <= 10 ? 'text-green-700' : 'text-purple-700'}">
+                                    ${machine.sleepTimeout === 0 ? 'Disabled' : `${machine.sleepTimeout} minutes`}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+        }
+
+        // Function to close modal
+        function closeModal() {
+            const modal = document.getElementById('machine-modal');
+            modal.classList.add('hidden');
+        }
+
+        // Function to filter machines
+        function filterMachines() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const osFilter = document.getElementById('os-filter').value;
+            const statusFilter = document.getElementById('status-filter').value;
+
+            const filtered = mockMachines.filter(machine => {
+                const matchesSearch = machine.name.toLowerCase().includes(searchTerm) ||
+                                     machine.ipAddress.includes(searchTerm);
+                const matchesOS = !osFilter || machine.os === osFilter;
+                const matchesStatus = !statusFilter || machine.status === statusFilter;
+
+                return matchesSearch && matchesOS && matchesStatus;
+            });
+
+            // Update stats
+            const total = filtered.length;
+            const healthy = filtered.filter(m => m.status === 'healthy').length;
+            const warning = filtered.filter(m => m.status === 'warning').length;
+            const critical = filtered.filter(m => m.status === 'critical').length;
+
+            document.getElementById('total-machines').textContent = total;
+            document.getElementById('healthy-machines').textContent = healthy;
+            document.getElementById('warning-machines').textContent = warning;
+            document.getElementById('critical-machines').textContent = critical;
+
+            renderMachines(filtered);
+        }
+
+        // Initialize the dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            // Set up event listeners
+            document.getElementById('search-input').addEventListener('input', filterMachines);
+            document.getElementById('os-filter').addEventListener('change', filterMachines);
+            document.getElementById('status-filter').addEventListener('change', filterMachines);
+
+            // Initial render
+            filterMachines();
+
+            // Update last update time
+            document.getElementById('last-update-time').textContent = new Date().toLocaleTimeString();
+
+            // Simulate periodic updates
+            setInterval(() => {
+                document.getElementById('last-update-time').textContent = new Date().toLocaleTimeString();
+            }, 30000);
+        });
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('machine-modal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+    </script>
+</body>
+</html>
+
+```
